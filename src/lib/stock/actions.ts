@@ -70,14 +70,14 @@ export const updateProduct = loggedAction("stock.updateProduct", async function 
   if (!updated) return invalid({}, "This product no longer exists.");
   revalidateStock(id);
   redirect(`/stock/${id}`);
-});
+}, (productId) => ({ productId }));
 
 export const setProductActive = loggedAction("stock.setProductActive", async function setProductActive(productId: string, isActive: boolean): Promise<void> {
   await requirePermission("stock.products");
   const id = assertId(productId);
   await db.update(product).set({ isActive }).where(eq(product.id, id));
   revalidateStock(id);
-});
+}, (productId) => ({ productId }));
 
 /** Only products that were never received, sold or adjusted can be deleted; archive the rest. */
 export const deleteProduct = loggedAction("stock.deleteProduct", async function deleteProduct(productId: string): Promise<void> {
@@ -93,7 +93,7 @@ export const deleteProduct = loggedAction("stock.deleteProduct", async function 
   await db.delete(product).where(eq(product.id, id));
   revalidateStock();
   redirect("/stock");
-});
+}, (productId) => ({ productId }));
 
 // ---------------------------------------------------------------------------
 // Ledger
@@ -277,4 +277,4 @@ export const voidSale = loggedAction("stock.voidSale", async function voidSale(s
   for (const productId of result.productIds) revalidatePath(`/stock/${productId}`);
   if (result.memberId) revalidatePath(`/members/${result.memberId}`);
   return { status: "success", message: "Sale voided and stock returned to the shelf." };
-});
+}, (saleId) => ({ saleId }));

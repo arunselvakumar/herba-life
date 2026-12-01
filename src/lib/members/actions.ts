@@ -66,7 +66,7 @@ export const updateMember = loggedAction("members.updateMember", async function 
   revalidatePath(`/members/${id}`);
   revalidatePath("/dashboard");
   redirect(`/members/${id}`);
-});
+}, (memberId) => ({ memberId }));
 
 export const deleteMember = loggedAction("members.deleteMember", async function deleteMember(memberId: string): Promise<void> {
   await requirePermission("members.delete");
@@ -76,7 +76,7 @@ export const deleteMember = loggedAction("members.deleteMember", async function 
   revalidatePath("/inquiries");
   revalidatePath("/dashboard");
   redirect("/members");
-});
+}, (memberId) => ({ memberId }));
 
 export const addCheckin = loggedAction("members.addCheckin", async function addCheckin(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("members.followups");
@@ -103,7 +103,7 @@ export const addCheckin = loggedAction("members.addCheckin", async function addC
   revalidatePath("/members");
   revalidatePath("/dashboard");
   return { status: "success", message: "Follow-up recorded." };
-});
+}, (memberId) => ({ memberId }));
 
 export const deleteCheckin = loggedAction("members.deleteCheckin", async function deleteCheckin(memberId: string, checkinId: string): Promise<void> {
   await requirePermission("members.followups");
@@ -114,7 +114,7 @@ export const deleteCheckin = loggedAction("members.deleteCheckin", async functio
   revalidatePath(`/members/${id}`);
   revalidatePath("/members");
   revalidatePath("/dashboard");
-});
+}, (memberId, checkinId) => ({ memberId, checkinId }));
 
 export const createPackage = loggedAction("members.createPackage", async function createPackage(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("members.packages");
@@ -135,7 +135,7 @@ export const createPackage = loggedAction("members.createPackage", async functio
   revalidatePath("/members");
   revalidatePath("/dashboard");
   redirect(`/members/${id}`);
-});
+}, (memberId) => ({ memberId }));
 
 export const setPackageStatus = loggedAction("members.setPackageStatus", async function setPackageStatus(memberId: string, packageId: string, status: string): Promise<void> {
   await requirePermission("members.packages");
@@ -148,7 +148,7 @@ export const setPackageStatus = loggedAction("members.setPackageStatus", async f
   revalidatePath(`/members/${id}`);
   revalidatePath("/members");
   revalidatePath("/dashboard");
-});
+}, (memberId, packageId) => ({ memberId, packageId }));
 
 export const deletePackage = loggedAction("members.deletePackage", async function deletePackage(memberId: string, packageId: string): Promise<void> {
   await requirePermission("members.packages");
@@ -159,4 +159,4 @@ export const deletePackage = loggedAction("members.deletePackage", async functio
   revalidatePath(`/members/${id}`);
   revalidatePath("/members");
   revalidatePath("/dashboard");
-});
+}, (memberId, packageId) => ({ memberId, packageId }));

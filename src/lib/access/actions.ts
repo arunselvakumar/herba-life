@@ -83,7 +83,7 @@ export const updateRole = loggedAction("access.updateRole", async function updat
   await db.update(role).set({ name, description, permissions }).where(eq(role.id, id));
   revalidateTeam();
   redirect("/team/roles");
-});
+}, (roleId) => ({ roleId }));
 
 export const deleteRole = loggedAction("access.deleteRole", async function deleteRole(roleId: string): Promise<void> {
   await requirePermission("roles.delete");
@@ -98,7 +98,7 @@ export const deleteRole = loggedAction("access.deleteRole", async function delet
   if (holders > 0) throw new Error("Move the users on this role to another role first.");
   await db.delete(role).where(eq(role.id, id));
   revalidateTeam();
-});
+}, (roleId) => ({ roleId }));
 
 async function nameTaken(name: string, exceptId?: string): Promise<boolean> {
   const row = await db.query.role.findFirst({
@@ -189,7 +189,7 @@ export const updateUser = loggedAction("access.updateUser", async function updat
 
   revalidateTeam();
   redirect("/team/users");
-});
+}, (userId) => ({ userId }));
 
 export const setUserActive = loggedAction("access.setUserActive", async function setUserActive(userId: string, isActive: boolean): Promise<void> {
   const current = await requirePermission("users.update");
@@ -206,7 +206,7 @@ export const setUserActive = loggedAction("access.setUserActive", async function
     await ctx.internalAdapter.deleteUserSessions(id);
   }
   revalidateTeam();
-});
+}, (userId) => ({ userId }));
 
 export const deleteUser = loggedAction("access.deleteUser", async function deleteUser(userId: string): Promise<void> {
   const current = await requirePermission("users.delete");
@@ -220,7 +220,7 @@ export const deleteUser = loggedAction("access.deleteUser", async function delet
   // Sessions and the credential account cascade; records they created keep a null author.
   await db.delete(user).where(eq(user.id, id));
   revalidateTeam();
-});
+}, (userId) => ({ userId }));
 
 // ---------------------------------------------------------------------------
 // Own account

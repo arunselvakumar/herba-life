@@ -54,13 +54,13 @@ export const updatePlan = loggedAction("packages.updatePlan", async function upd
   if (!updated) return { status: "error", message: "This package no longer exists.", errors: {} };
   revalidate();
   redirect("/packages");
-});
+}, (planId) => ({ planId }));
 
 export const setPlanActive = loggedAction("packages.setPlanActive", async function setPlanActive(planId: string, isActive: boolean): Promise<void> {
   await requirePermission("packages.update");
   await db.update(packagePlan).set({ isActive }).where(eq(packagePlan.id, assertId(planId)));
   revalidate();
-});
+}, (planId) => ({ planId }));
 
 /** Only packages nobody has ever been enrolled in can be deleted; archive the rest. */
 export const deletePlan = loggedAction("packages.deletePlan", async function deletePlan(planId: string): Promise<void> {
@@ -72,4 +72,4 @@ export const deletePlan = loggedAction("packages.deletePlan", async function del
   }
   await db.delete(packagePlan).where(eq(packagePlan.id, id));
   revalidate();
-});
+}, (planId) => ({ planId }));

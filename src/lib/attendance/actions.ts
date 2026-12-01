@@ -118,7 +118,7 @@ export const kioskCheckIn = loggedAction("attendance.kioskCheckIn", async functi
     packageName: outcome.packageName,
     visitsLeft: outcome.visitsLeft,
   };
-});
+}, (memberId) => ({ memberId }));
 
 /** Which kiosk members have a mobile containing the typed number. Returns ids only, never the numbers. */
 export const findKioskMobileMatches = loggedAction("attendance.findKioskMobileMatches", async function findKioskMobileMatches(query: string): Promise<string[]> {
@@ -171,7 +171,7 @@ export const deleteAttendance = loggedAction("attendance.deleteAttendance", asyn
   if (!UUID.test(id)) throw new Error("Invalid id");
   const removed = await removeVisit(id);
   revalidateAttendance(removed?.memberId);
-});
+}, (id) => ({ attendanceId: id }));
 
 /** Puts this sign-in (this device only) into Attendance Mode. Safe to call twice. */
 export const startKioskMode = loggedAction("attendance.startKioskMode", async function startKioskMode(): Promise<{ ok: true }> {

@@ -9,9 +9,12 @@ export const onRequestError: Instrumentation.onRequestError = async (error, requ
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const { log, wasLogged } = await import("./lib/log/logger");
   if (wasLogged(error)) return;
+  // No tracked unit was running, so there is no context to supply the request id.
+  const vercelId = request.headers["x-vercel-id"];
   log.error(
     {
       err: error,
+      requestId: Array.isArray(vercelId) ? vercelId[0] : vercelId,
       method: request.method,
       // The query string can hold what someone typed into a search box, so it is left out.
       path: request.path.split("?")[0],

@@ -36,43 +36,48 @@ export function track<T>(event: string, kind: Kind, requestId: string, work: () 
       finish(event, kind, started, outcomeOf(result));
       return result;
     } catch (error) {
-      const outcome = classify(error);
-      finish(event, kind, started, outcome, outcome === "error" ? error : undefined);
+      finish(event, kind, started, classify(error), error);
       throw error;
     }
   });
 }
 
 /**
- * Wrap a Server Action so each call is tracked. Any id arguments are logged
- * (ids only, never form contents), so `members.deletePackage` shows which
- * member and package it was.
+ * Wrap a Server Action so each call is tracked. `ids` names which arguments
+ * are ids worth logging, so `members.deletePackage` shows which member and
+ * package it was. Only the arguments it picks are logged, never form contents
+ * or anything else, and a value that is not a UUID is logged as "[invalid]".
  */
 export function loggedAction<Args extends unknown[], Result>(
   event: string,
   action: (...args: Args) => Promise<Result>,
+  ids?: (...args: Args) => Record<string, unknown>,
 ): (...args: Args) => Promise<Result> {
   return async (...args: Args) => {
     const requestId = requestIdOf(await headers());
-    const ids = args.filter((arg): arg is string => typeof arg === "string" && UUID.test(arg));
     return track(event, "action", requestId, () => {
-      if (ids.length > 0) currentLogContext()!.fields.ids = ids;
+      if (ids) {
+        for (const [key, value] of Object.entries(ids(...args))) {
+          currentLogContext()!.fields[key] = typeof value === "string" && UUID.test(value) ? value : "[invalid]";
+        }
+      }
       return action(...args);
     });
   };
 }
 
-function finish(event: string, kind: Kind, started: number, outcome: Outcome, error?: unknown) {
+function finish(event: string, kind: Kind, started: number, outcome: Outcome, thrown?: unknown) {
   const context = currentLogContext();
-  const line = { kind, outcome, durationMs: Math.round(performance.now() - started), ...context?.fields, err: error };
+  const line = { kind, outcome, durationMs: Math.round(performance.now() - started), ...context?.fields };
   if (outcome === "error") {
-    log.error(line, event);
-    markLogged(error);
+    log.error({ ...line, err: thrown }, event);
   } else if (outcome === "denied") {
     log.warn(line, event);
   } else {
     log.info(line, event);
   }
+  // Whatever this event already reported must not be logged again by onRequestError.
+  if (thrown !== undefined) markLogged(thrown);
 }
 
 /** How a unit that returned normally ended, read from the shapes this app returns. */

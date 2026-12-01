@@ -106,7 +106,7 @@ export const updateInquiry = loggedAction("inquiries.updateInquiry", async funct
   await db.update(inquiry).set(rowValues(parsed.data)).where(eq(inquiry.id, id));
   revalidate(id);
   redirect(`/inquiries/${id}`);
-});
+}, (inquiryId) => ({ inquiryId }));
 
 export const deleteInquiry = loggedAction("inquiries.deleteInquiry", async function deleteInquiry(inquiryId: string): Promise<void> {
   await requirePermission("inquiries.delete");
@@ -114,7 +114,7 @@ export const deleteInquiry = loggedAction("inquiries.deleteInquiry", async funct
   await db.delete(inquiry).where(eq(inquiry.id, id));
   revalidate(id);
   redirect("/inquiries");
-});
+}, (inquiryId) => ({ inquiryId }));
 
 /** Log a call, message, visit or note and (re)schedule the next follow-up. */
 export const addActivity = loggedAction("inquiries.addActivity", async function addActivity(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -144,7 +144,7 @@ export const addActivity = loggedAction("inquiries.addActivity", async function 
     status: "success",
     message: nextFollowUpOn ? "Logged. Next follow-up scheduled." : "Logged. No further follow-up scheduled.",
   };
-});
+}, (inquiryId) => ({ inquiryId }));
 
 export const deleteActivity = loggedAction("inquiries.deleteActivity", async function deleteActivity(inquiryId: string, activityId: string): Promise<void> {
   await requirePermission("inquiries.activities");
@@ -153,7 +153,7 @@ export const deleteActivity = loggedAction("inquiries.deleteActivity", async fun
     .delete(inquiryActivity)
     .where(and(eq(inquiryActivity.id, assertId(activityId)), eq(inquiryActivity.inquiryId, id)));
   revalidate(id);
-});
+}, (inquiryId, activityId) => ({ inquiryId, activityId }));
 
 export const markLost = loggedAction("inquiries.markLost", async function markLost(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("inquiries.update");
@@ -182,7 +182,7 @@ export const markLost = loggedAction("inquiries.markLost", async function markLo
 
   revalidate(id);
   return { status: "success", message: "Marked as lost." };
-});
+}, (inquiryId) => ({ inquiryId }));
 
 export const reopenInquiry = loggedAction("inquiries.reopenInquiry", async function reopenInquiry(inquiryId: string): Promise<void> {
   const currentUser = await requirePermission("inquiries.update");
@@ -201,7 +201,7 @@ export const reopenInquiry = loggedAction("inquiries.reopenInquiry", async funct
     });
   });
   revalidate(id);
-});
+}, (inquiryId) => ({ inquiryId }));
 
 /**
  * Create a member from the reviewed intake form and close the inquiry as
@@ -247,4 +247,4 @@ export const convertInquiry = loggedAction("inquiries.convertInquiry", async fun
   revalidate(id);
   revalidatePath("/members");
   redirect(`/members/${created.id}`);
-});
+}, (inquiryId) => ({ inquiryId }));

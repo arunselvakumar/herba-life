@@ -24,4 +24,4 @@ export const loadOlderAttendanceMonths = loggedAction("attendance.loadOlderAtten
   const found = await db.query.member.findFirst({ where: eq(member.id, parsed.data.memberId), columns: { joinedOn: true } });
   if (!found) return { months: [], hasMore: false };
   return getOlderCalendarMonths(parsed.data.memberId, parsed.data.beforeMonth, found.joinedOn);
-});
+}, (memberId) => ({ memberId }));
