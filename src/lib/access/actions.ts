@@ -189,7 +189,7 @@ export const updateUser = loggedAction("access.updateUser", async function updat
 
   revalidateTeam();
   redirect("/team/users");
-}, (userId) => ({ userId }));
+}, (userId) => ({ targetUserId: userId }));
 
 export const setUserActive = loggedAction("access.setUserActive", async function setUserActive(userId: string, isActive: boolean): Promise<void> {
   const current = await requirePermission("users.update");
@@ -206,7 +206,7 @@ export const setUserActive = loggedAction("access.setUserActive", async function
     await ctx.internalAdapter.deleteUserSessions(id);
   }
   revalidateTeam();
-}, (userId) => ({ userId }));
+}, (userId) => ({ targetUserId: userId }));
 
 export const deleteUser = loggedAction("access.deleteUser", async function deleteUser(userId: string): Promise<void> {
   const current = await requirePermission("users.delete");
@@ -220,7 +220,7 @@ export const deleteUser = loggedAction("access.deleteUser", async function delet
   // Sessions and the credential account cascade; records they created keep a null author.
   await db.delete(user).where(eq(user.id, id));
   revalidateTeam();
-}, (userId) => ({ userId }));
+}, (userId) => ({ targetUserId: userId }));
 
 // ---------------------------------------------------------------------------
 // Own account

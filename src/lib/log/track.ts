@@ -16,7 +16,8 @@ type Kind = "action" | "route" | "cron";
  */
 type Outcome = "ok" | "redirect" | "rejected" | "denied" | "error";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The ids this app uses: UUIDs for its own rows, and Better Auth's letters-and-digits user ids. */
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Vercel's id for the request, so a line can be matched to Vercel's own request log. */
 export function requestIdOf(requestHeaders: Headers): string {
@@ -46,7 +47,8 @@ export function track<T>(event: string, kind: Kind, requestId: string, work: () 
  * Wrap a Server Action so each call is tracked. `ids` names which arguments
  * are ids worth logging, so `members.deletePackage` shows which member and
  * package it was. Only the arguments it picks are logged, never form contents
- * or anything else, and a value that is not a UUID is logged as "[invalid]".
+ * or anything else, and a value that does not look like an id is logged as
+ * "[invalid]". Name a target user `targetUserId`: `userId` is the person acting.
  */
 export function loggedAction<Args extends unknown[], Result>(
   event: string,
@@ -58,7 +60,7 @@ export function loggedAction<Args extends unknown[], Result>(
     return track(event, "action", requestId, () => {
       if (ids) {
         for (const [key, value] of Object.entries(ids(...args))) {
-          currentLogContext()!.fields[key] = typeof value === "string" && UUID.test(value) ? value : "[invalid]";
+          currentLogContext()!.fields[key] = typeof value === "string" && ID.test(value) ? value : "[invalid]";
         }
       }
       return action(...args);
@@ -92,6 +94,8 @@ function outcomeOf(result: unknown): Outcome {
   const { status, ok } = result as { status?: unknown; ok?: unknown };
   // FormState and the kiosk result both carry a status worth seeing ("already", "no_package").
   if (typeof status === "string") context!.fields.status = status;
+  // A form action reports a missing permission as an ordinary error state; the guard notes it.
+  if (context?.fields.deniedPermission) return "denied";
   return status === "error" || ok === false ? "rejected" : "ok";
 }
 
@@ -100,7 +104,12 @@ function classify(error: unknown): Outcome {
     const digest = (error as { digest?: unknown }).digest;
     return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT") ? "redirect" : "ok";
   }
-  if (error instanceof Error && error.name === "PermissionDeniedError") return "denied";
+  if (error instanceof Error && error.name === "PermissionDeniedError") {
+    const context = currentLogContext();
+    const { permission } = error as { permission?: unknown };
+    if (context && !context.fields.deniedPermission) context.fields.deniedPermission = permission;
+    return "denied";
+  }
   return "error";
 }
 
