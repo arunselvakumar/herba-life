@@ -14,6 +14,8 @@ import { can } from "./can";
 import { permissionFor, requirePermission } from "./guards";
 import { countActiveAdmins } from "./queries";
 import { changePasswordSchema, editUserSchema, newUserSchema, roleSchema } from "./validation";
+import { setLogUser } from "@/lib/log/context";
+import { loggedAction } from "@/lib/log/track";
 
 function assertId(id: string): string {
   if (!UUID_RE.test(id)) throw new Error("Invalid id");
@@ -42,7 +44,7 @@ function revalidateTeam() {
 // ---------------------------------------------------------------------------
 // Roles
 
-export async function createRole(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createRole = loggedAction("access.createRole", async function createRole(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("roles.create");
   if (!guard.ok) return guard.state;
   const parsed = roleSchema.safeParse(formDataToObject(formData));
@@ -54,9 +56,9 @@ export async function createRole(_prev: FormState, formData: FormData): Promise<
   await db.insert(role).values({ name, description, permissions });
   revalidateTeam();
   redirect("/team/roles");
-}
+});
 
-export async function updateRole(roleId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const updateRole = loggedAction("access.updateRole", async function updateRole(roleId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("roles.update");
   if (!guard.ok) return guard.state;
   const id = assertId(roleId);
@@ -81,9 +83,9 @@ export async function updateRole(roleId: string, _prev: FormState, formData: For
   await db.update(role).set({ name, description, permissions }).where(eq(role.id, id));
   revalidateTeam();
   redirect("/team/roles");
-}
+});
 
-export async function deleteRole(roleId: string): Promise<void> {
+export const deleteRole = loggedAction("access.deleteRole", async function deleteRole(roleId: string): Promise<void> {
   await requirePermission("roles.delete");
   const id = assertId(roleId);
   const existing = await db.query.role.findFirst({ where: eq(role.id, id) });
@@ -96,7 +98,7 @@ export async function deleteRole(roleId: string): Promise<void> {
   if (holders > 0) throw new Error("Move the users on this role to another role first.");
   await db.delete(role).where(eq(role.id, id));
   revalidateTeam();
-}
+});
 
 async function nameTaken(name: string, exceptId?: string): Promise<boolean> {
   const row = await db.query.role.findFirst({
@@ -126,7 +128,7 @@ async function emailTaken(email: string, exceptId?: string): Promise<boolean> {
   return Boolean(row);
 }
 
-export async function createUser(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createUser = loggedAction("access.createUser", async function createUser(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("users.create");
   if (!guard.ok) return guard.state;
   const parsed = newUserSchema.safeParse(formDataToObject(formData));
@@ -152,9 +154,9 @@ export async function createUser(_prev: FormState, formData: FormData): Promise<
 
   revalidateTeam();
   redirect("/team/users");
-}
+});
 
-export async function updateUser(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const updateUser = loggedAction("access.updateUser", async function updateUser(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("users.update");
   if (!guard.ok) return guard.state;
   const id = assertUserId(userId);
@@ -187,9 +189,9 @@ export async function updateUser(userId: string, _prev: FormState, formData: For
 
   revalidateTeam();
   redirect("/team/users");
-}
+});
 
-export async function setUserActive(userId: string, isActive: boolean): Promise<void> {
+export const setUserActive = loggedAction("access.setUserActive", async function setUserActive(userId: string, isActive: boolean): Promise<void> {
   const current = await requirePermission("users.update");
   const id = assertUserId(userId);
   if (id === current.id) throw new Error("You cannot suspend your own account.");
@@ -204,9 +206,9 @@ export async function setUserActive(userId: string, isActive: boolean): Promise<
     await ctx.internalAdapter.deleteUserSessions(id);
   }
   revalidateTeam();
-}
+});
 
-export async function deleteUser(userId: string): Promise<void> {
+export const deleteUser = loggedAction("access.deleteUser", async function deleteUser(userId: string): Promise<void> {
   const current = await requirePermission("users.delete");
   const id = assertUserId(userId);
   if (id === current.id) throw new Error("You cannot delete your own account.");
@@ -218,15 +220,16 @@ export async function deleteUser(userId: string): Promise<void> {
   // Sessions and the credential account cascade; records they created keep a null author.
   await db.delete(user).where(eq(user.id, id));
   revalidateTeam();
-}
+});
 
 // ---------------------------------------------------------------------------
 // Own account
 
 /** Any signed-in user may change their own password; no permission is needed. */
-export async function changeOwnPassword(_prev: FormState, formData: FormData): Promise<FormState> {
+export const changeOwnPassword = loggedAction("access.changeOwnPassword", async function changeOwnPassword(_prev: FormState, formData: FormData): Promise<FormState> {
   const current = await auth.api.getSession({ headers: await headers() });
   if (!current) redirect("/login");
+  setLogUser(current.user.id);
   const parsed = changePasswordSchema.safeParse(formDataToObject(formData));
   if (!parsed.success) return invalid(flattenErrors(parsed.error));
 
@@ -238,6 +241,6 @@ export async function changeOwnPassword(_prev: FormState, formData: FormData): P
     .where(and(eq(session.userId, current.user.id), ne(session.token, current.session.token)));
 
   return { status: "success", message: "Your password has been changed." };
-}
+});
 
 export { can };

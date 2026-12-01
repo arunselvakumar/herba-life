@@ -14,6 +14,7 @@ import { activePlan, insertMember, invalid, welcomeMember } from "@/lib/members/
 import { flattenErrors, formDataToObject, intakeSchema, type FieldErrors } from "@/lib/members/validation";
 import { CONTACT_ACTIVITY_TYPES, isOpenStatus } from "./constants";
 import { activitySchema, inquirySchema, lostSchema, type InquiryInput } from "./validation";
+import { loggedAction } from "@/lib/log/track";
 
 function assertId(id: string): string {
   if (!UUID_RE.test(id)) throw new Error("Invalid id");
@@ -65,7 +66,7 @@ function rowValues(input: InquiryInput) {
   return { ...rest, lastName: lastName ?? "" };
 }
 
-export async function createInquiry(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createInquiry = loggedAction("inquiries.createInquiry", async function createInquiry(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("inquiries.create");
   if (!guard.ok) return guard.state;
   const currentUser = guard.user;
@@ -88,9 +89,9 @@ export async function createInquiry(_prev: FormState, formData: FormData): Promi
 
   revalidate();
   redirect(`/inquiries/${created.id}`);
-}
+});
 
-export async function updateInquiry(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const updateInquiry = loggedAction("inquiries.updateInquiry", async function updateInquiry(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("inquiries.update");
   if (!guard.ok) return guard.state;
   const id = assertId(inquiryId);
@@ -105,18 +106,18 @@ export async function updateInquiry(inquiryId: string, _prev: FormState, formDat
   await db.update(inquiry).set(rowValues(parsed.data)).where(eq(inquiry.id, id));
   revalidate(id);
   redirect(`/inquiries/${id}`);
-}
+});
 
-export async function deleteInquiry(inquiryId: string): Promise<void> {
+export const deleteInquiry = loggedAction("inquiries.deleteInquiry", async function deleteInquiry(inquiryId: string): Promise<void> {
   await requirePermission("inquiries.delete");
   const id = assertId(inquiryId);
   await db.delete(inquiry).where(eq(inquiry.id, id));
   revalidate(id);
   redirect("/inquiries");
-}
+});
 
 /** Log a call, message, visit or note and (re)schedule the next follow-up. */
-export async function addActivity(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const addActivity = loggedAction("inquiries.addActivity", async function addActivity(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("inquiries.activities");
   if (!guard.ok) return guard.state;
   const currentUser = guard.user;
@@ -143,18 +144,18 @@ export async function addActivity(inquiryId: string, _prev: FormState, formData:
     status: "success",
     message: nextFollowUpOn ? "Logged. Next follow-up scheduled." : "Logged. No further follow-up scheduled.",
   };
-}
+});
 
-export async function deleteActivity(inquiryId: string, activityId: string): Promise<void> {
+export const deleteActivity = loggedAction("inquiries.deleteActivity", async function deleteActivity(inquiryId: string, activityId: string): Promise<void> {
   await requirePermission("inquiries.activities");
   const id = assertId(inquiryId);
   await db
     .delete(inquiryActivity)
     .where(and(eq(inquiryActivity.id, assertId(activityId)), eq(inquiryActivity.inquiryId, id)));
   revalidate(id);
-}
+});
 
-export async function markLost(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const markLost = loggedAction("inquiries.markLost", async function markLost(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("inquiries.update");
   if (!guard.ok) return guard.state;
   const currentUser = guard.user;
@@ -181,9 +182,9 @@ export async function markLost(inquiryId: string, _prev: FormState, formData: Fo
 
   revalidate(id);
   return { status: "success", message: "Marked as lost." };
-}
+});
 
-export async function reopenInquiry(inquiryId: string): Promise<void> {
+export const reopenInquiry = loggedAction("inquiries.reopenInquiry", async function reopenInquiry(inquiryId: string): Promise<void> {
   const currentUser = await requirePermission("inquiries.update");
   const id = assertId(inquiryId);
   const row = await db.query.inquiry.findFirst({ where: eq(inquiry.id, id), columns: { status: true } });
@@ -200,14 +201,14 @@ export async function reopenInquiry(inquiryId: string): Promise<void> {
     });
   });
   revalidate(id);
-}
+});
 
 /**
  * Create a member from the reviewed intake form and close the inquiry as
  * converted, in one transaction. The form is the normal "New member" form,
  * pre-filled from the inquiry.
  */
-export async function convertInquiry(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const convertInquiry = loggedAction("inquiries.convertInquiry", async function convertInquiry(inquiryId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   // Converting creates a member, so it needs the member permission as well.
   const guard = await permissionFor("inquiries.convert");
   if (!guard.ok) return guard.state;
@@ -246,4 +247,4 @@ export async function convertInquiry(inquiryId: string, _prev: FormState, formDa
   revalidate(id);
   revalidatePath("/members");
   redirect(`/members/${created.id}`);
-}
+});

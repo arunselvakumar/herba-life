@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { member } from "@/db/schema";
 import { requirePermission } from "@/lib/access/guards";
 import { getOlderCalendarMonths, type CalendarMonth } from "./calendar";
+import { loggedAction } from "@/lib/log/track";
 
 const input = z.object({
   memberId: z.uuid(),
@@ -13,7 +14,7 @@ const input = z.object({
 });
 
 /** Infinite scroll on the member's attendance calendar: the next page of older months. */
-export async function loadOlderAttendanceMonths(
+export const loadOlderAttendanceMonths = loggedAction("attendance.loadOlderAttendanceMonths", async function loadOlderAttendanceMonths(
   memberId: string,
   beforeMonth: string,
 ): Promise<{ months: CalendarMonth[]; hasMore: boolean }> {
@@ -23,4 +24,4 @@ export async function loadOlderAttendanceMonths(
   const found = await db.query.member.findFirst({ where: eq(member.id, parsed.data.memberId), columns: { joinedOn: true } });
   if (!found) return { months: [], hasMore: false };
   return getOlderCalendarMonths(parsed.data.memberId, parsed.data.beforeMonth, found.joinedOn);
-}
+});

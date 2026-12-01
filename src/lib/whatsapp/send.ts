@@ -1,5 +1,6 @@
 import "server-only";
 
+import { log } from "@/lib/log/logger";
 import { MSG91_SEND_URL, templateRequestBody, toWhatsAppNumber, type WhatsAppMessage } from "./messages";
 
 const SEND_TIMEOUT_MS = 10_000;
@@ -30,10 +31,10 @@ export async function sendWhatsApp({
   const authKey = process.env.MSG91_AUTH_KEY;
   if (!authKey) return "off";
 
-  const what = `WhatsApp "${message.template}"`;
+  const about = { template: message.template, memberId };
   const to = toWhatsAppNumber(mobile);
   if (!to) {
-    console.warn(`${what} skipped for member ${memberId}: no usable mobile number.`);
+    log.warn(about, "whatsapp.no_number");
     return "no_number";
   }
 
@@ -47,12 +48,13 @@ export async function sendWhatsApp({
     // MSG91 can report a failure in the body of a 200, so both are checked.
     const result = (await response.json().catch(() => null)) as { hasError?: boolean; errors?: unknown } | null;
     if (!response.ok || result?.hasError) {
-      console.error(`${what} failed for member ${memberId}: HTTP ${response.status}`, result?.errors);
+      log.error({ ...about, httpStatus: response.status, providerErrors: result?.errors }, "whatsapp.send_failed");
       return "failed";
     }
+    log.info(about, "whatsapp.sent");
     return "sent";
   } catch (error) {
-    console.error(`${what} failed for member ${memberId}:`, error);
+    log.error({ ...about, err: error }, "whatsapp.send_failed");
     return "failed";
   }
 }

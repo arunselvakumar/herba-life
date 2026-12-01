@@ -29,6 +29,8 @@ import {
   type FieldErrors,
 } from "./validation";
 import { removeVisit, takeVisit } from "./visits";
+import { addLogFields } from "@/lib/log/context";
+import { loggedAction } from "@/lib/log/track";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -81,7 +83,7 @@ export type KioskCheckInResult =
  * checked here as well as in the member list, because the kiosk's list can be
  * minutes old.
  */
-export async function kioskCheckIn(memberId: string): Promise<KioskCheckInResult> {
+export const kioskCheckIn = loggedAction("attendance.kioskCheckIn", async function kioskCheckIn(memberId: string): Promise<KioskCheckInResult> {
   const user = await requirePermission("attendance.kiosk");
   const parsedId = memberIdSchema.safeParse(memberId);
   if (!parsedId.success) return { status: "error", message: "That member could not be found." };
@@ -116,21 +118,21 @@ export async function kioskCheckIn(memberId: string): Promise<KioskCheckInResult
     packageName: outcome.packageName,
     visitsLeft: outcome.visitsLeft,
   };
-}
+});
 
 /** Which kiosk members have a mobile containing the typed number. Returns ids only, never the numbers. */
-export async function findKioskMobileMatches(query: string): Promise<string[]> {
+export const findKioskMobileMatches = loggedAction("attendance.findKioskMobileMatches", async function findKioskMobileMatches(query: string): Promise<string[]> {
   await requirePermission("attendance.kiosk");
   const needle = mobileNeedle(query);
   return needle ? findKioskMemberIdsByMobile(needle, toDay(new Date())) : [];
-}
+});
 
 function invalid(errors: FieldErrors): FormState {
   return { status: "error", message: "Please fix the highlighted fields.", errors };
 }
 
 /** Staff recording a visit by hand from the attendance page. */
-export async function recordAttendance(_prev: FormState, formData: FormData): Promise<FormState> {
+export const recordAttendance = loggedAction("attendance.recordAttendance", async function recordAttendance(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("attendance.record");
   if (!guard.ok) return guard.state;
   const user = guard.user;
@@ -138,6 +140,7 @@ export async function recordAttendance(_prev: FormState, formData: FormData): Pr
   if (!parsed.success) return invalid(flattenErrors(parsed.error));
 
   const { memberId, day, time, note } = parsed.data;
+  addLogFields({ memberId, backdated: day !== toDay(new Date()) });
   const at = combineDayAndTime(day, time);
   if (at.getTime() > Date.now() + 60_000) return invalid({ time: ["That time is in the future."] });
 
@@ -161,17 +164,17 @@ export async function recordAttendance(_prev: FormState, formData: FormData): Pr
     status: "success",
     message: `${found.firstName} marked present at ${formatTime(at)}. ${describeVisitsLeft(outcome.visitsLeft)} on ${outcome.packageName}.`,
   };
-}
+});
 
-export async function deleteAttendance(id: string): Promise<void> {
+export const deleteAttendance = loggedAction("attendance.deleteAttendance", async function deleteAttendance(id: string): Promise<void> {
   await requirePermission("attendance.delete");
   if (!UUID.test(id)) throw new Error("Invalid id");
   const removed = await removeVisit(id);
   revalidateAttendance(removed?.memberId);
-}
+});
 
 /** Puts this sign-in (this device only) into Attendance Mode. Safe to call twice. */
-export async function startKioskMode(): Promise<{ ok: true }> {
+export const startKioskMode = loggedAction("attendance.startKioskMode", async function startKioskMode(): Promise<{ ok: true }> {
   const { user, sessionId } = await requireSession();
   if (!can(user, "attendance.kiosk")) throw new PermissionDeniedError("attendance.kiosk");
   await lockKiosk(sessionId, user.id);
@@ -183,7 +186,7 @@ export async function startKioskMode(): Promise<{ ok: true }> {
     maxAge: 60 * 60 * 24 * 7,
   });
   return { ok: true };
-}
+});
 
 /**
  * Leaving Attendance Mode asks the signed-in staff member for their password,
@@ -192,7 +195,7 @@ export async function startKioskMode(): Promise<{ ok: true }> {
  * sign-in's lock. Wrong ones are counted on the lock, and after
  * `KIOSK_EXIT_MAX_ATTEMPTS` in a row the next try has to wait.
  */
-export async function verifyExitPassword(password: string): Promise<{ ok: boolean; retryAfterSeconds?: number }> {
+export const verifyExitPassword = loggedAction("attendance.verifyExitPassword", async function verifyExitPassword(password: string): Promise<{ ok: boolean; retryAfterSeconds?: number }> {
   const { user, sessionId } = await requireSession();
   const lock = await findKioskLock(sessionId);
   if (lock) {
@@ -218,4 +221,4 @@ export async function verifyExitPassword(password: string): Promise<{ ok: boolea
   await unlockKiosk(sessionId);
   (await cookies()).delete(KIOSK_MARKER_COOKIE);
   return { ok: true };
-}
+});

@@ -10,6 +10,7 @@ import { can } from "@/lib/access/can";
 import { ALL_PERMISSIONS, type Permission } from "@/lib/access/permissions";
 import { KIOSK_PATH } from "@/lib/attendance/constants";
 import { findKioskLock } from "@/lib/attendance/kiosk-lock";
+import { setLogUser } from "@/lib/log/context";
 import { auth } from "./auth";
 
 export type CurrentUser = {
@@ -123,6 +124,7 @@ export async function requireSession(): Promise<{ user: CurrentUser; sessionId: 
   const resolved = await resolveUser(session.user.id, session.session.id);
   if (resolved === "missing") redirect("/login");
   if (resolved === "suspended") throw new Error("Your account has been suspended.");
+  setLogUser(resolved.id);
   return { user: resolved, sessionId: session.session.id };
 }
 
@@ -141,5 +143,7 @@ export async function findCurrentUser(): Promise<CurrentUser | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const resolved = await resolveUser(session.user.id, session.session.id);
-  return typeof resolved === "string" ? null : resolved;
+  if (typeof resolved === "string") return null;
+  setLogUser(resolved.id);
+  return resolved;
 }

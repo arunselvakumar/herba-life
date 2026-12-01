@@ -13,6 +13,7 @@ import { flattenErrors, formDataToObject, type FieldErrors } from "@/lib/members
 import { roundMoney } from "./format";
 import { adjustSchema, productSchema, receiveSchema, saleSchema, voidSaleSchema } from "./validation";
 import { stockNoTaken } from "./queries";
+import { loggedAction } from "@/lib/log/track";
 
 function assertId(id: string): string {
   if (!UUID_RE.test(id)) throw new Error("Invalid id");
@@ -34,7 +35,7 @@ function revalidateStock(productId?: string) {
 // ---------------------------------------------------------------------------
 // Products
 
-export async function createProduct(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createProduct = loggedAction("stock.createProduct", async function createProduct(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("stock.products");
   if (!guard.ok) return guard.state;
   const parsed = productSchema.safeParse(formDataToObject(formData));
@@ -49,9 +50,9 @@ export async function createProduct(_prev: FormState, formData: FormData): Promi
     .returning({ id: product.id });
   revalidateStock();
   redirect(created ? `/stock/${created.id}` : "/stock");
-}
+});
 
-export async function updateProduct(productId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const updateProduct = loggedAction("stock.updateProduct", async function updateProduct(productId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("stock.products");
   if (!guard.ok) return guard.state;
   const id = assertId(productId);
@@ -69,17 +70,17 @@ export async function updateProduct(productId: string, _prev: FormState, formDat
   if (!updated) return invalid({}, "This product no longer exists.");
   revalidateStock(id);
   redirect(`/stock/${id}`);
-}
+});
 
-export async function setProductActive(productId: string, isActive: boolean): Promise<void> {
+export const setProductActive = loggedAction("stock.setProductActive", async function setProductActive(productId: string, isActive: boolean): Promise<void> {
   await requirePermission("stock.products");
   const id = assertId(productId);
   await db.update(product).set({ isActive }).where(eq(product.id, id));
   revalidateStock(id);
-}
+});
 
 /** Only products that were never received, sold or adjusted can be deleted; archive the rest. */
-export async function deleteProduct(productId: string): Promise<void> {
+export const deleteProduct = loggedAction("stock.deleteProduct", async function deleteProduct(productId: string): Promise<void> {
   await requirePermission("stock.delete");
   const id = assertId(productId);
   const [movements, items] = await Promise.all([
@@ -92,7 +93,7 @@ export async function deleteProduct(productId: string): Promise<void> {
   await db.delete(product).where(eq(product.id, id));
   revalidateStock();
   redirect("/stock");
-}
+});
 
 // ---------------------------------------------------------------------------
 // Ledger
@@ -116,7 +117,7 @@ async function lockOnHand(tx: Tx, productIds: string[]): Promise<Map<string, { n
   return new Map(locked.map((p) => [p.id, { ...p, onHand: onHand.get(p.id) ?? 0 }]));
 }
 
-export async function receiveStock(_prev: FormState, formData: FormData): Promise<FormState> {
+export const receiveStock = loggedAction("stock.receiveStock", async function receiveStock(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("stock.receive");
   if (!guard.ok) return guard.state;
   const parsed = receiveSchema.safeParse(formDataToObject(formData));
@@ -130,9 +131,9 @@ export async function receiveStock(_prev: FormState, formData: FormData): Promis
   await db.insert(stockMovement).values({ productId, kind: "received", quantity, movedOn, unitCost, note, recordedBy: guard.user.id });
   revalidateStock(productId);
   return { status: "success", message: `Added ${quantity} × ${target.name} to stock.` };
-}
+});
 
-export async function adjustStock(_prev: FormState, formData: FormData): Promise<FormState> {
+export const adjustStock = loggedAction("stock.adjustStock", async function adjustStock(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("stock.adjust");
   if (!guard.ok) return guard.state;
   const parsed = adjustSchema.safeParse(formDataToObject(formData));
@@ -153,12 +154,12 @@ export async function adjustStock(_prev: FormState, formData: FormData): Promise
   });
   if (result.status === "success") revalidateStock(productId);
   return result;
-}
+});
 
 // ---------------------------------------------------------------------------
 // Sales
 
-export async function createSale(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createSale = loggedAction("stock.createSale", async function createSale(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("stock.sell");
   if (!guard.ok) return guard.state;
   const parsed = saleSchema.safeParse(formDataToObject(formData));
@@ -229,10 +230,10 @@ export async function createSale(_prev: FormState, formData: FormData): Promise<
   for (const productId of byProduct.keys()) revalidatePath(`/stock/${productId}`);
   if (memberId) revalidatePath(`/members/${memberId}`);
   redirect(`/stock/sales/${outcome.id}`);
-}
+});
 
 /** Reverses the sale's stock movements and marks it voided. The sale stays on record. */
-export async function voidSale(saleId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const voidSale = loggedAction("stock.voidSale", async function voidSale(saleId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("stock.adjust");
   if (!guard.ok) return guard.state;
   const id = assertId(saleId);
@@ -276,4 +277,4 @@ export async function voidSale(saleId: string, _prev: FormState, formData: FormD
   for (const productId of result.productIds) revalidatePath(`/stock/${productId}`);
   if (result.memberId) revalidatePath(`/members/${result.memberId}`);
   return { status: "success", message: "Sale voided and stock returned to the shelf." };
-}
+});
