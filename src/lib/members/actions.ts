@@ -17,6 +17,8 @@ import {
   packageSchema,
   packageStatusSchema,
 } from "./validation";
+import { addLogFields } from "@/lib/log/context";
+import { loggedAction } from "@/lib/log/track";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,7 +27,7 @@ function assertId(id: string): string {
   return id;
 }
 
-export async function createMember(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createMember = loggedAction("members.createMember", async function createMember(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("members.create");
   if (!guard.ok) return guard.state;
   const user = guard.user;
@@ -37,14 +39,15 @@ export async function createMember(_prev: FormState, formData: FormData): Promis
   if (plan && "status" in plan) return plan;
 
   const created = await db.transaction((tx) => insertMember(tx, parsed.data, plan, user.id));
+  addLogFields({ memberId: created.id });
   welcomeMember(created, parsed.data);
 
   revalidatePath("/members");
   revalidatePath("/dashboard");
   redirect(`/members/${created.id}`);
-}
+});
 
-export async function updateMember(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const updateMember = loggedAction("members.updateMember", async function updateMember(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("members.update");
   if (!guard.ok) return guard.state;
   const id = assertId(memberId);
@@ -63,9 +66,9 @@ export async function updateMember(memberId: string, _prev: FormState, formData:
   revalidatePath(`/members/${id}`);
   revalidatePath("/dashboard");
   redirect(`/members/${id}`);
-}
+}, (memberId) => ({ memberId }));
 
-export async function deleteMember(memberId: string): Promise<void> {
+export const deleteMember = loggedAction("members.deleteMember", async function deleteMember(memberId: string): Promise<void> {
   await requirePermission("members.delete");
   const id = assertId(memberId);
   await db.delete(member).where(eq(member.id, id));
@@ -73,9 +76,9 @@ export async function deleteMember(memberId: string): Promise<void> {
   revalidatePath("/inquiries");
   revalidatePath("/dashboard");
   redirect("/members");
-}
+}, (memberId) => ({ memberId }));
 
-export async function addCheckin(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const addCheckin = loggedAction("members.addCheckin", async function addCheckin(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("members.followups");
   if (!guard.ok) return guard.state;
   const user = guard.user;
@@ -100,9 +103,9 @@ export async function addCheckin(memberId: string, _prev: FormState, formData: F
   revalidatePath("/members");
   revalidatePath("/dashboard");
   return { status: "success", message: "Follow-up recorded." };
-}
+}, (memberId) => ({ memberId }));
 
-export async function deleteCheckin(memberId: string, checkinId: string): Promise<void> {
+export const deleteCheckin = loggedAction("members.deleteCheckin", async function deleteCheckin(memberId: string, checkinId: string): Promise<void> {
   await requirePermission("members.followups");
   const id = assertId(memberId);
   await db
@@ -111,9 +114,9 @@ export async function deleteCheckin(memberId: string, checkinId: string): Promis
   revalidatePath(`/members/${id}`);
   revalidatePath("/members");
   revalidatePath("/dashboard");
-}
+}, (memberId, checkinId) => ({ memberId, checkinId }));
 
-export async function createPackage(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const createPackage = loggedAction("members.createPackage", async function createPackage(memberId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("members.packages");
   if (!guard.ok) return guard.state;
   const user = guard.user;
@@ -132,9 +135,9 @@ export async function createPackage(memberId: string, _prev: FormState, formData
   revalidatePath("/members");
   revalidatePath("/dashboard");
   redirect(`/members/${id}`);
-}
+}, (memberId) => ({ memberId }));
 
-export async function setPackageStatus(memberId: string, packageId: string, status: string): Promise<void> {
+export const setPackageStatus = loggedAction("members.setPackageStatus", async function setPackageStatus(memberId: string, packageId: string, status: string): Promise<void> {
   await requirePermission("members.packages");
   const id = assertId(memberId);
   const parsedStatus = packageStatusSchema.parse(status);
@@ -145,9 +148,9 @@ export async function setPackageStatus(memberId: string, packageId: string, stat
   revalidatePath(`/members/${id}`);
   revalidatePath("/members");
   revalidatePath("/dashboard");
-}
+}, (memberId, packageId) => ({ memberId, packageId }));
 
-export async function deletePackage(memberId: string, packageId: string): Promise<void> {
+export const deletePackage = loggedAction("members.deletePackage", async function deletePackage(memberId: string, packageId: string): Promise<void> {
   await requirePermission("members.packages");
   const id = assertId(memberId);
   await db
@@ -156,4 +159,4 @@ export async function deletePackage(memberId: string, packageId: string): Promis
   revalidatePath(`/members/${id}`);
   revalidatePath("/members");
   revalidatePath("/dashboard");
-}
+}, (memberId, packageId) => ({ memberId, packageId }));

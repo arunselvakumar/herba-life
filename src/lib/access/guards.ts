@@ -1,5 +1,6 @@
 import "server-only";
 
+import { addLogFields } from "@/lib/log/context";
 import type { FormState } from "@/lib/members/form-state";
 import { requireUser, type CurrentUser } from "@/lib/session";
 import { can } from "./can";
@@ -18,12 +19,20 @@ export class PermissionDeniedError extends Error {
  */
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
   const user = await requireUser();
-  if (!can(user, permission)) throw new PermissionDeniedError(permission);
+  if (!can(user, permission)) {
+    addLogFields({ deniedPermission: permission });
+    throw new PermissionDeniedError(permission);
+  }
   return user;
 }
 
-/** A `FormState` explaining a missing permission, for form actions that report errors inline. */
+/**
+ * A `FormState` explaining a missing permission, for form actions that report
+ * errors inline. It also notes the denial in the action's log event, which
+ * otherwise could not tell it apart from a form with invalid input.
+ */
 export function deniedState(permission: Permission): FormState {
+  addLogFields({ deniedPermission: permission });
   return { status: "error", message: new PermissionDeniedError(permission).message, errors: {} };
 }
 

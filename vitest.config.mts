@@ -12,6 +12,21 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   test: {
     projects: [
+      // Plain Node tests for server code that needs no browser.
+      {
+        resolve: {
+          alias: [
+            { find: /^@\//, replacement: `${path.join(dirname, "src")}/` },
+            // Lets a test load server modules; the guard only matters to the Next.js bundler.
+            { find: /^server-only$/, replacement: path.join(dirname, ".storybook/stubs/empty.ts") },
+          ],
+        },
+        test: {
+          name: "unit",
+          environment: "node",
+          include: ["src/**/*.test.ts"],
+        },
+      },
       {
         extends: true,
         plugins: [storybookTest({ configDir: path.join(dirname, ".storybook") })],

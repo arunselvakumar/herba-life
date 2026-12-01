@@ -10,6 +10,7 @@ import type { FormState } from "@/lib/members/form-state";
 import { UUID_RE } from "@/lib/members/form-defaults";
 import { flattenErrors, formDataToObject } from "@/lib/members/validation";
 import { planSchema } from "./validation";
+import { loggedAction } from "@/lib/log/track";
 
 function assertId(id: string): string {
   if (!UUID_RE.test(id)) throw new Error("Invalid id");
@@ -22,7 +23,7 @@ function revalidate() {
   revalidatePath("/members");
 }
 
-export async function createPlan(_prev: FormState, formData: FormData): Promise<FormState> {
+export const createPlan = loggedAction("packages.createPlan", async function createPlan(_prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("packages.create");
   if (!guard.ok) return guard.state;
   const user = guard.user;
@@ -34,9 +35,9 @@ export async function createPlan(_prev: FormState, formData: FormData): Promise<
   await db.insert(packagePlan).values({ ...rest, sortOrder: sortOrder ?? 0, createdBy: user.id });
   revalidate();
   redirect("/packages");
-}
+});
 
-export async function updatePlan(planId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export const updatePlan = loggedAction("packages.updatePlan", async function updatePlan(planId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const guard = await permissionFor("packages.update");
   if (!guard.ok) return guard.state;
   const id = assertId(planId);
@@ -53,16 +54,16 @@ export async function updatePlan(planId: string, _prev: FormState, formData: For
   if (!updated) return { status: "error", message: "This package no longer exists.", errors: {} };
   revalidate();
   redirect("/packages");
-}
+}, (planId) => ({ planId }));
 
-export async function setPlanActive(planId: string, isActive: boolean): Promise<void> {
+export const setPlanActive = loggedAction("packages.setPlanActive", async function setPlanActive(planId: string, isActive: boolean): Promise<void> {
   await requirePermission("packages.update");
   await db.update(packagePlan).set({ isActive }).where(eq(packagePlan.id, assertId(planId)));
   revalidate();
-}
+}, (planId) => ({ planId }));
 
 /** Only packages nobody has ever been enrolled in can be deleted; archive the rest. */
-export async function deletePlan(planId: string): Promise<void> {
+export const deletePlan = loggedAction("packages.deletePlan", async function deletePlan(planId: string): Promise<void> {
   await requirePermission("packages.delete");
   const id = assertId(planId);
   const [used] = await db.select({ value: count() }).from(memberPackage).where(eq(memberPackage.planId, id));
@@ -71,4 +72,4 @@ export async function deletePlan(planId: string): Promise<void> {
   }
   await db.delete(packagePlan).where(eq(packagePlan.id, id));
   revalidate();
-}
+}, (planId) => ({ planId }));

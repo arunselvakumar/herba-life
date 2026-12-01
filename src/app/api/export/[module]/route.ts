@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { can } from "@/lib/access/can";
 import { buildExport, ExportNotFoundError } from "@/lib/export/build";
 import { canExportAnything, EVERYTHING_KEY, findExport } from "@/lib/export/catalog";
+import { addLogFields } from "@/lib/log/context";
+import { requestIdOf, track } from "@/lib/log/track";
 import { UUID_RE } from "@/lib/members/form-defaults";
 import { findCurrentUser } from "@/lib/session";
 
@@ -15,7 +17,12 @@ import { findCurrentUser } from "@/lib/session";
  * short 403 rather than a page.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/export/[module]">) {
+  return track("export.download", "route", requestIdOf(request.headers), () => download(request, ctx));
+}
+
+async function download(request: NextRequest, ctx: RouteContext<"/api/export/[module]">) {
   const { module: key } = await ctx.params;
+  addLogFields({ module: key });
   const user = await findCurrentUser();
   if (!user) {
     const login = new URL("/login", request.url);
@@ -33,6 +40,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/export/[
 
   const memberParam = request.nextUrl.searchParams.get("member");
   const memberId = key === "members" && memberParam && UUID_RE.test(memberParam) ? memberParam : undefined;
+  if (memberId) addLogFields({ memberId });
 
   try {
     const { filename, body } = await buildExport(key, user, { memberId });
