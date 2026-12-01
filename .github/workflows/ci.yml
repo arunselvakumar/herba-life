@@ -36,6 +36,9 @@ jobs:
           bun run typecheck
           bun run lint
 
+      - name: Unit tests
+        run: bun run test:unit
+
   storybook:
     name: Storybook
     runs-on: ubuntu-latest
